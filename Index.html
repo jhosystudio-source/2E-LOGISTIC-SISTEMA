@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="es"><head><base target="_top"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0e0e"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="2E Logistic"><title>2E LOGISTIC</title>
+<style>
+:root{--bg:#0e0e0e;--c:#181818;--c2:#222;--g:#D4AF37;--r:#C0272D;--t:#eee;--m:#999}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px system-ui,Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 14px;background:#000;border-bottom:2px solid var(--g)}
+header b{color:var(--g);letter-spacing:2px;font-size:18px}header i{width:10px;height:10px;background:var(--r);border-radius:50%}
+#rf{margin-left:auto;background:none;border:1px solid var(--g);color:var(--g);border-radius:6px;padding:6px 10px;font-size:18px}
+#mb{margin-left:6px;background:none;border:1px solid var(--g);color:var(--g);border-radius:6px;padding:6px 10px;font-size:18px}
+nav{display:none;background:#111;padding:6px}nav.open{display:block}
+nav a{display:block;padding:12px 14px;color:var(--t);border-left:3px solid transparent;cursor:pointer;border-radius:4px}
+nav a.on{color:var(--g);border-color:var(--r);background:var(--c)}
+main{padding:14px;max-width:1100px;margin:auto}h2{color:var(--g);margin:6px 0 12px}h3{margin:4px 0 10px}
+.card{background:var(--c);border:1px solid #2c2c2c;border-radius:10px;padding:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.kpi{border-left:3px solid var(--g)}.kpi small{color:var(--m);display:block}.kpi b{font-size:20px;color:var(--g)}.kpi.red{border-color:var(--r)}
+label{display:block;font-size:13px;color:var(--m)}
+input,select,textarea{width:100%;margin-top:4px;padding:10px;background:var(--c2);color:var(--t);border:1px solid #3a3a3a;border-radius:6px;font-size:15px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--g)}
+button{padding:10px 16px;border-radius:6px;border:1px solid var(--g);background:none;color:var(--g);font-size:14px;cursor:pointer;margin:4px 4px 0 0}
+button.gold{background:var(--g);color:#000;font-weight:700}button.red{border-color:var(--r);color:var(--r)}button:disabled{opacity:.5}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:480px}
+th{color:var(--g);text-align:left;font-size:12px;text-transform:uppercase}th,td{padding:8px;border-bottom:1px solid #2a2a2a;font-size:14px}
+.bar{background:var(--c2);border-radius:5px;height:14px;margin:3px 0 8px;overflow:hidden}.bar>div{height:100%;background:linear-gradient(90deg,var(--g),#f3d97a)}
+.note{background:#241a1a;border-left:3px solid var(--r);padding:8px;margin:8px 0;grid-column:1/-1}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}.row input{flex:1;min-width:120px;margin:0}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--g);color:#000;padding:10px 18px;border-radius:8px;display:none;z-index:9;max-width:90%}
+#toast.err{background:var(--r);color:#fff}.ph{display:none}
+.b{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;margin:2px 2px 2px 0}.b.ok{background:#1f3d24;color:#9be59b}.b.wa{background:#4a3a0a;color:#f3d97a}.b.er{background:#4a1416;color:#ff9a9a}
+.chip{padding:3px 10px;font-size:12px;margin:4px 4px 0 0;border-radius:12px}
+@media(min-width:900px){#mb{display:none}nav{display:block;position:fixed;top:52px;left:0;width:220px;bottom:0;overflow:auto}main{margin-left:230px;max-width:none}}
+@media print{header,nav,.np,button{display:none!important}body{background:#fff;color:#000}main{margin:0}.card{background:#fff;border:0}th,td{color:#000}.ph{display:block}h2{color:#000}}
+</style></head><body>
+<header><i></i><b>2E LOGISTIC</b><button id="rf" title="Actualizar datos">↻</button><button id="mb">☰</button></header>
+<nav id="nav"></nav><main id="main">Cargando…</main><div id="toast"></div>
+<script type="application/json" id="boot"><?!= boot ?></script>
+<script>
+// Datos iniciales que el servidor manda junto con la página. Si la página se abre fuera de la aplicación web
+// (vista previa, archivo suelto), no llegan: el sistema sigue funcionando y los pide al servidor.
+const BOOT=(()=>{try{return JSON.parse(document.getElementById('boot').textContent)}catch(e){return null}})();
+const SIN_SERVIDOR=typeof google==='undefined'||!google.script||!google.script.run;
+const $=s=>document.querySelector(s),main=$('#main');
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'S/ '+Number(n||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=()=>new Date().toLocaleDateString('en-CA');
+function toast(m,e){const t=$('#toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',e?5000:2500)}
+/* ---------- Comunicación rápida con el servidor ----------
+ * 1) Las consultas que se piden al mismo tiempo viajan juntas en UN solo viaje («lote»).
+ * 2) Lo ya consultado se recuerda 3 minutos: volver a un módulo es inmediato.
+ * 3) Cualquier guardado o anulación borra esa memoria, así que después de guardar siempre se ve el dato actualizado.
+ *    El botón ↻ también la borra (útil si otra persona registró algo desde otro equipo). */
+const ESC=/^(save|anular|registrar|confirmar|waGuardar|waAnular|cerrarDia|reabrirDia|pin|conciliacionGuardar)/;
+const NOCACHE=new Set(['waParse','waValidar','cierrePrevio','perfectaPDF','pagosDetallePDF','estadoSistema','conciliacionPreparar']);
+const CACHE=new Map(),INF=new Map(),TTL=180000;let Q=[],GEN=0,STALE=!BOOT;
+const cpy=x=>x==null?x:JSON.parse(JSON.stringify(x));
+const gsr=(a,p)=>new Promise(r=>SIN_SERVIDOR?r({ok:false,error:'Sin conexión con la hoja'}):google.script.run.withSuccessHandler(x=>r(x||{ok:false,error:'Sin respuesta'})).withFailureHandler(e=>r({ok:false,error:e.message})).api(a,p));
+function olvidar(){CACHE.clear();INF.clear();GEN++}
+function call(a,p){p=p||{};
+ if(ESC.test(a))return gsr(a,p).then(x=>{if(x.ok){olvidar();STALE=true;return x.data}toast(x.error,1);return null});
+ const k=a+'|'+JSON.stringify(p),c=CACHE.get(k);
+ if(c&&Date.now()-c.t<TTL)return Promise.resolve(cpy(c.d));
+ if(!INF.has(k))INF.set(k,new Promise(r=>{Q.push({a,p,k,r,g:GEN});if(Q.length===1)setTimeout(flush,0)}));
+ return INF.get(k).then(cpy)}
+async function flush(){const q=Q;Q=[];
+ const res=q.length===1?[await gsr(q[0].a,q[0].p)]:await gsr('lote',{Llamadas:q.map(x=>[x.a,x.p])}).then(x=>x.ok?x.data:q.map(()=>x));
+ let avisado=false;
+ q.forEach((x,i)=>{const y=res[i]||{ok:false,error:'Sin respuesta'};if(x.g===GEN)INF.delete(x.k);
+  if(y.ok){if(!NOCACHE.has(x.a)&&x.g===GEN)CACHE.set(x.k,{t:Date.now(),d:y.data});x.r(y.data)}else{if(!avisado)toast(y.error,1);avisado=true;x.r(null)}})}
+const deb=(f,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}};
+let CFG={CARGO:[],CATEGORIA:[],RUTA:[],CUENTA:[]},PER=[];
+async function base(){const r=await Promise.all([call('config'),call('listPersonal')]);CFG=r[0]||CFG;PER=r[1]||PER;STALE=false}
+const cl=t=>(CFG[t]||[]).map(x=>[x.Clave,x.Clave]),sel=a=>[['','— Seleccione —']].concat(a);
+const wk=()=>sel(PER.filter(p=>p.Estado==='Activo').map(p=>[p.ID,p.Nombres]));
+const optH=(o,v)=>o.map(x=>`<option value="${esc(x[0])}" ${x[0]==v?'selected':''}>${esc(x[1])}</option>`).join('');
+const selH=(c,o,v)=>`<select class="${c}">${optH(o,v)}</select>`;
+/* --- Tarifa seleccionable por día: lista de tarifas de los cargos + «Otro importe». Vacío = según el cargo del día. --- */
+function tarOpts(){const m={};CFG.CARGO.forEach(c=>{const v=Math.round((+c.Valor||0)*100)/100;if(v>0)(m[v]=m[v]||[]).push(c.Clave)});return Object.keys(m).map(Number).sort((a,b)=>b-a).map(v=>[String(v),money(v)+' · '+m[v].join(' / ')])}
+const tarCargo=c=>{const x=CFG.CARGO.find(k=>k.Clave===c);return x&&+x.Valor>0?money(x.Valor):'sin tarifa'};
+function tarH(val,otro,lab){const o=tarOpts(),v=val===''||val==null?'':String(Math.round(+val*100)/100),ot=otro||(v!==''&&!o.some(x=>x[0]===v));
+ return `<span class="tar"><select class="ts">${optH([['',lab||'Según cargo']].concat(o),ot?'#':v)}<option value="otro" ${ot?'selected':''}>Otro importe…</option></select><input class="tx" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Importe S/" style="display:${ot?'block':'none'}" value="${ot?esc(v):''}"></span>`}
+const tarV=w=>{const s=w.querySelector('.ts');return s.value==='otro'?w.querySelector('.tx').value:s.value};
+const tarFalta=w=>{const s=w.querySelector('.ts');return s.value==='otro'&&!(+w.querySelector('.tx').value>0)};
+function field(f,v){const val=v&&v[f.k]!=null?v[f.k]:(f.d!=null?f.d:'');let i;
+ if(f.t==='select')i=`<select name="${f.k}">${optH(f.o(),val)}</select>`;
+ else if(f.t==='nac')i=`<input name="${f.k}" list="dlNac" autocomplete="off" value="${esc(val)}"><datalist id="dlNac">${NACS.map(n=>`<option value="${n}">`).join('')}</datalist><span>${['Peruana','Venezolana','Colombiana'].map(n=>`<button type="button" class="chip" data-nac="${n}">${n}</button>`).join('')}</span>`;
+ else if(f.t==='fnac')i=`<input name="${f.k}" inputmode="numeric" placeholder="DD/MM/AAAA" maxlength="10" autocomplete="off" oninput="maskFN(this)" value="${esc(val)}">`;
+ else if(f.t==='textarea')i=`<textarea name="${f.k}" rows="2">${esc(val)}</textarea>`;
+ else i=`<input name="${f.k}" type="${f.t||'text'}" ${f.t==='number'?'step="0.01" min="0" inputmode="decimal"':''} value="${esc(val)}">`;
+ return `<label>${f.l}${f.r?' *':''}${i}</label>`}
+function table(cols,rows,act){return `<div class="tw"><table><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}${act?'<th></th>':''}</tr>${rows.map((r,i)=>`<tr>${cols.map(c=>`<td>${c[2]==='$'?money(r[c[0]]):esc(r[c[0]])}</td>`).join('')}${act?`<td>${act(r,i)}</td>`:''}</tr>`).join('')||`<tr><td colspan="${cols.length+1}">Sin registros todavía.</td></tr>`}</table></div>`}
+
+/* ---------- Módulo genérico: formulario + lista + editar + anular ---------- */
+async function crud(c){
+ const rows=await call(c.list,c.listP?c.listP():{});if(!rows)return;let cur=null;
+ main.innerHTML=`<h2>${c.title}</h2><form id="f" class="card grid">${c.fields.map(f=>field(f,null)).join('')}${c.extra||''}<div style="grid-column:1/-1"><button class="gold" id="sb">Guardar</button><button type="button" id="nw">Nuevo</button></div></form>${c.top||''}<div class="card">${table(c.cols,rows,(r,i)=>(c.canEdit&&!c.canEdit(r)?'<small>automático</small>':`<button data-e="${i}">Editar</button>`+(c.anular?`<button class="red" data-a="${i}">Anular</button>`:'')))}</div>`;
+ const f=$('#f');const hook=c.hook?deb(()=>c.hook(f),500):null;if(hook)f.addEventListener('input',hook);
+ if(c.after)c.after();
+ $('#nw').onclick=()=>{cur=null;f.reset();f.querySelector('.note.ed')&&f.querySelector('.note.ed').remove()};
+ main.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{cur=rows[b.dataset.e];c.fields.forEach(x=>{if(f.elements[x.k])f.elements[x.k].value=cur[x.k]==null?'':cur[x.k]});
+  if(!f.querySelector('.note.ed'))f.insertAdjacentHTML('afterbegin','<div class="note ed">Editando un registro existente. Pulse «Nuevo» para cancelar.</div>');scrollTo(0,0);if(hook)hook()});
+ main.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Anular este registro? No se borra, solo deja de contarse.'))return;
+  if(await call(c.anular,{ID:rows[b.dataset.a].ID})){toast('Registro anulado');crud(c)}});
+ f.onsubmit=async e=>{e.preventDefault();const o=Object.fromEntries(new FormData(f));if(cur)o.ID=cur.ID;$('#sb').disabled=true;
+  const r=await call(c.save,o);$('#sb').disabled=false;if(r){toast('Guardado correctamente');await base();crud(c)}};
+}
+
+const V={};
+/* ---------- Panel ---------- */
+V.panel=async()=>{const P=await call('panel');if(!P)return;const d=P.d;
+ const k=(l,v,r)=>`<div class="card kpi ${r?'red':''}"><small>${l}</small><b>${v}</b></div>`;
+ const bars=(o)=>{const m=Math.max(1,...Object.values(o));return Object.keys(o).map(n=>`<div>${esc(n)} — ${money(o[n])}<div class="bar"><div style="width:${Math.max(0,o[n])*100/m}%"></div></div></div>`).join('')||'<small>Sin datos aún.</small>'};
+ main.innerHTML=`<h2>Panel principal</h2><div class="grid">${k('Personal activo',d.personalActivo)}${k('Asistencias de hoy',d.asistenciasHoy)}${k('Pagos pendientes',money(d.pagosPendientes),1)}${k('Costo semanal del personal',money(d.costoSemana))}${k('Compras y gastos del mes',money(d.gastosMes),1)}${k('Ingresos del mes',money(d.ingresosMes))}${k('Egresos del mes',money(d.egresosMes),1)}${k('Saldo caja y bancos',money(d.saldoTotal))}${k('Cajas entregadas (mes)',d.cajasEntregadasMes)}${k('Avance de rutas hoy',d.avanceRutasHoy+'%')}</div>
+ <div class="card"><h3>Avance de rutas de hoy (${d.atendidosHoy} de ${d.programadosHoy} clientes)</h3><div class="bar"><div style="width:${d.avanceRutasHoy}%"></div></div></div>
+ <div class="grid"><div class="card"><h3>Gastos del mes por categoría</h3>${bars(d.gastosPorCategoria)}</div><div class="card"><h3>Saldo por cuenta</h3>${bars(d.saldosCuentas)}</div></div>`};
+/* ---------- Personal ---------- */
+/* ---------- Personal v3: nacionalidad, tipo de documento, fecha de nacimiento, cumpleaños ---------- */
+const NACS=['Peruana','Venezolana','Colombiana','Ecuatoriana','Boliviana','Chilena','Argentina','Brasileña','Cubana','Dominicana','Haitiana','Paraguaya','Uruguaya','Mexicana','Española','Italiana','Estadounidense','China'];
+const TDOC=[['DNI','DNI'],['CE','Carné de Extranjería (CE)'],['CPP','CPP'],['Pasaporte','Pasaporte'],['Otro','Otro']];
+function maskFN(e){let v=e.value;if(/^\d{4}-\d{2}-\d{2}/.test(v)){e.value=v.slice(0,10).split('-').reverse().join('/');return}
+ v=v.replace(/\D/g,'').slice(0,8);e.value=v.length>4?v.slice(0,2)+'/'+v.slice(2,4)+'/'+v.slice(4):v.length>2?v.slice(0,2)+'/'+v.slice(2):v}
+document.addEventListener('click',e=>{const n=e.target.dataset&&e.target.dataset.nac;if(!n)return;
+ const i=document.querySelector('input[name="Nacionalidad"]');if(i)i.value=n;
+ const t=document.querySelector('select[name="TipoDocumento"]');if(t&&n==='Peruana'&&!t.value)t.value='DNI'});
+async function pcumple(){const box=$('#bdl');if(!box)return;
+ const r=await call('proximosCumpleanos',{Dias:$('#bdd').value});if(!r)return;
+ box.innerHTML=(r.Lista.length?table([['Nombres','Trabajador'],['Cargo','Cargo'],['FechaCorta','Cumpleaños'],['Edad','Cumple'],['Cuando','Cuándo'],['Telefono','Teléfono']],
+  r.Lista.map(x=>Object.assign({},x,{FechaCorta:x.ProximoTxt.slice(0,5),Cuando:x.DiasFaltan===0?'HOY':x.DiasFaltan===1?'mañana':'en '+x.DiasFaltan+' días'}))):`<small>Nadie cumple años en los próximos ${r.Dias} días.</small>`)
+  +(r.SinFecha?`<small>${r.SinFecha} trabajador(es) activo(s) aún sin fecha de nacimiento.</small>`:'')}
+V.personal=()=>crud({title:'Personal',list:'listPersonalFicha',save:'savePersonal',
+ fields:[{k:'Codigo',l:'Código',r:1},{k:'Nombres',l:'Nombres y apellidos',r:1},{k:'Nacionalidad',l:'Nacionalidad',t:'nac',r:1},
+  {k:'TipoDocumento',l:'Tipo de documento',t:'select',o:()=>sel(TDOC),r:1},{k:'DNI',l:'N° de documento (obligatorio si es peruano/a)'},
+  {k:'FechaNacimiento',l:'Fecha de nacimiento (DD/MM/AAAA)',t:'fnac'},{k:'Cargo',l:'Cargo',t:'select',o:()=>cl('CARGO'),r:1},
+  {k:'FechaIngreso',l:'Fecha de ingreso',t:'date',d:today(),r:1},{k:'Telefono',l:'Teléfono'},{k:'TarifaDiaria',l:'Tarifa diaria (S/)',t:'number'},
+  {k:'Estado',l:'Estado',t:'select',o:()=>[['Activo','Activo'],['Inactivo','Inactivo']]}],
+ cols:[['Codigo','Código'],['Nombres','Nombres'],['Nacionalidad','Nacionalidad'],['TipoDocumento','Tipo doc.'],['DNI','N° de documento'],['FechaNacimientoTxt','F. nacimiento'],
+  ['Cargo','Cargo'],['Telefono','Teléfono'],['TarifaDiaria','Tarifa','$'],['Estado','Estado']],
+ hook:f=>{const e=f.elements.FechaNacimiento;if(e)maskFN(e)},
+ top:`<div class="card"><h3>Próximos cumpleaños</h3><label>Mostrar los próximos<select id="bdd"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="60">60 días</option><option value="90">90 días</option></select></label><div id="bdl"></div></div>`,
+ after:()=>{$('#bdd').onchange=pcumple;pcumple()}});
+
+/* ---------- Asistencia ---------- */
+V.asistencia=async()=>{
+ main.innerHTML=`<h2>Asistencia diaria</h2><div class="card"><label>Fecha<input type="date" id="fd" value="${today()}"></label><p><small>Deje «No registrar» en quien no desee guardar. Si ya existe registro de ese día, se actualiza.</small></p><div class="tw"><table id="at"></table></div><button class="gold" id="sv">Guardar asistencia</button></div>`;
+ const load=async()=>{const f=$('#fd').value,ex=await call('listAsistencia',{desde:f,hasta:f})||[];
+  $('#at').innerHTML='<tr><th>Trabajador</th><th>Cargo del día</th><th>Tarifa del día</th><th>Ruta</th><th>Asistencia</th><th>Obs.</th></tr>'+PER.filter(p=>p.Estado==='Activo').map(p=>{const e=ex.find(x=>x.TrabajadorID===p.ID)||{},cg=e.Cargo||p.Cargo;
+  const leg=e.Asistencia==='Asistió'&&(e.TarifaAplicada===''||e.TarifaAplicada==null),tv=!leg&&+e.TarifaAplicada>0?e.TarifaAplicada:'';
+  return `<tr data-id="${p.ID}" ${leg?'data-leg="1"':''}><td>${esc(p.Nombres)}</td><td>${selH('cg',cl('CARGO'),cg)}</td><td>${tarH(tv,false,leg?'Por revisar':'Según cargo ('+tarCargo(cg)+')')}</td><td>${selH('rt',sel(cl('RUTA')),e.Ruta)}</td><td>${selH('as',[['','No registrar'],['Asistió','Asistió'],['Falta','Falta'],['Descanso','Descanso']],e.Asistencia)}</td><td><input class="ob" value="${esc(e.Observaciones)}"></td></tr>`}).join('')};
+ $('#at').onchange=e=>{const t=e.target,tr=t.closest('tr');if(!tr)return;
+  if(t.classList.contains('ts')){const x=tr.querySelector('.tx');x.style.display=t.value==='otro'?'block':'none';if(t.value==='otro')x.focus()}
+  if(t.classList.contains('cg')&&!tr.dataset.leg)tr.querySelector('.ts').options[0].text='Según cargo ('+tarCargo(t.value)+')'};
+ $('#fd').onchange=load;await load();
+ $('#sv').onclick=async()=>{const trs=[...document.querySelectorAll('#at tr[data-id]')].filter(tr=>tr.querySelector('.as').value);
+  const sinImp=trs.find(tr=>tr.querySelector('.as').value==='Asistió'&&tarFalta(tr));if(sinImp)return toast('Escriba el importe de «Otro importe» para '+sinImp.cells[0].textContent,1);
+  const items=trs.map(tr=>({TrabajadorID:tr.dataset.id,Cargo:tr.querySelector('.cg').value,Tarifa:tarV(tr),Ruta:tr.querySelector('.rt').value,Asistencia:tr.querySelector('.as').value,Observaciones:tr.querySelector('.ob').value}));
+  if(!items.length)return toast('Seleccione la asistencia de al menos una persona',1);
+  const r=await call('saveAsistenciaLote',{Fecha:$('#fd').value,items});if(!r)return;const er=r.filter(x=>x.error);
+  er.length?toast(er[0].error+' ('+er.length+' con error)',1):toast(r.length+' asistencias guardadas')}};
+/* ---------- Pagos ---------- */
+/* ---------- Pagos al personal v4 (mejora del módulo existente) ---------- */
+let PG={tab:'res',d:'',h:'',q:'',trab:'',pay:null};
+const fd=x=>x?x.slice(8)+'/'+x.slice(5,7)+'/'+x.slice(0,4):'';
+const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+function rangoRapido(q,ref){const r=new Date(ref+'T12:00:00'),y=r.getFullYear(),m=r.getMonth();let a,b;
+ if(q==='sem'){a=new Date(r);a.setDate(r.getDate()-((r.getDay()+6)%7));b=new Date(a);b.setDate(a.getDate()+6)}
+ else if(q==='qui'){if(r.getDate()<=15){a=new Date(y,m,1);b=new Date(y,m,15)}else{a=new Date(y,m,16);b=new Date(y,m+1,0)}}
+ else{a=new Date(y,m,1);b=new Date(y,m+1,0)}
+ return [iso(a),iso(b)]}
+const desplazar=(q,d,h,dir)=>{const r=new Date((dir<0?d:h)+'T12:00:00');r.setDate(r.getDate()+dir);return rangoRapido(q,iso(r))};
+const TABS=[['res','Resumen'],['det','Detalle por trabajador'],['liq','Liquidaciones y pagos'],['ade','Adelantos'],['mes','Reporte mensual'],['tar','Tarifas por revisar']];
+function pgShell(){
+ main.innerHTML=`<h2>Pagos al personal</h2><div class="np" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${TABS.map(t=>`<button class="${PG.tab===t[0]?'gold':''}" data-pt="${t[0]}">${t[1]}</button>`).join('')}</div><div id="pgr"></div><div id="pgb"></div>`;
+ main.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{PG.tab=b.dataset.pt;pgShell()});
+ if(PG.tab==='res'||PG.tab==='det')rangoBar();
+ ({res:pgRes,det:pgDet,liq:pgLiq,ade:pgAde,mes:pgMes,tar:pgTar})[PG.tab]()}
+function rangoBar(){
+ if(!PG.d){[PG.d,PG.h]=rangoRapido('mes',today());PG.q='mes'}
+ $('#pgr').innerHTML=`<div class="card np"><div class="grid"><label>Desde<input type="date" id="pgd" value="${PG.d}"></label><label>Hasta<input type="date" id="pgh" value="${PG.h}"></label></div>
+ <button data-q="sem">Semanal</button><button data-q="qui">Quincenal</button><button data-q="mes">Mensual</button><button data-m="-1">◀ Anterior</button><button data-m="1">Siguiente ▶</button><button class="gold" id="pgok">Calcular</button>
+ <small style="display:block">Semanal = lunes a domingo de la semana actual · Quincenal = 1–15 o 16–fin de mes · el rango es libre.</small></div>`;
+ $('#pgd').onchange=e=>{PG.d=e.target.value;PG.q=''};$('#pgh').onchange=e=>{PG.h=e.target.value;PG.q=''};
+ $('#pgr').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{PG.q=b.dataset.q;[PG.d,PG.h]=rangoRapido(PG.q,today());pgShell()});
+ $('#pgr').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{if(!PG.q)return toast('Primero elija Semanal, Quincenal o Mensual',1);[PG.d,PG.h]=desplazar(PG.q,PG.d,PG.h,+b.dataset.m);pgShell()});
+ $('#pgok').onclick=()=>pgShell()}
+const kpi=(l,v,r)=>`<div class="card kpi ${r?'red':''}"><small>${l}</small><b>${money(v)}</b></div>`;
+async function pgRes(){
+ if(!PG.d||!PG.h)return;const r=await call('pagosResumen',{Desde:PG.d,Hasta:PG.h});if(!r)return;const T=r.Totales;
+ $('#pgb').innerHTML=`<h3>Del ${fd(r.Desde)} al ${fd(r.Hasta)}</h3><div class="grid">${kpi('Total de jornales',T.Jornales)}${kpi('Total de bonos',T.Bonos)}${kpi('Total de alimentación',T.Alimentacion)}${kpi('Total de pasajes',T.Pasajes)}${kpi('Total de adelantos',T.Adelantos)}${kpi('Total de descuentos',T.Descuentos)}${kpi('Total neto correspondiente',T.Neto)}${kpi('Total neto pendiente de pago (saldo)',T.Pendiente,1)}${kpi('Total efectivamente pagado',T.Pagado)}</div>
+ <div class="card"><b>Costo total del personal: ${money(T.Costo)}</b> <small>(jornales + bonos + alimentación + pasajes)</small><br><small>Desembolso real (costo − descuentos) = adelantos + pagado + pendiente = ${money(T.Desembolso)}</small>
+ ${r.SinLiquidar.Dias?`<div class="note">Incluye ${r.SinLiquidar.Dias} día(s) trabajados aún sin liquidar (${money(r.SinLiquidar.Jornales)}); se cuentan como pendientes hasta registrarlos en «Liquidaciones y pagos».</div>`:''}
+ ${r.AdelantosPendientes?`<div class="note">Hay ${money(r.AdelantosPendientes)} en adelantos entregados que aún no se descuentan en ninguna liquidación.</div>`:''}
+ ${r.Cruzan.map(c=>`<div class="note">Liquidación que cruza el rango y no se incluye: ${esc(c)}</div>`).join('')}</div>
+ ${table([['Trabajador','Trabajador'],['Dias','Días'],['Jornales','Jornales','$'],['Bonos','Bonos','$'],['Alimentacion','Alim.','$'],['Pasajes','Pasajes','$'],['Adelantos','Adelantos','$'],['Descuentos','Descuentos','$'],['Bruto','Bruto','$'],['Neto','Neto','$'],['Pagado','Pagado','$'],['Saldo','Pendiente','$']],
+  r.Trabajadores.concat([Object.assign({Trabajador:'TOTAL',Dias:r.Trabajadores.reduce((s,x)=>s+x.Dias,0)},T)]),(x,i)=>x.TrabajadorID?`<button data-v="${x.TrabajadorID}">Ver detalle</button>`:'')}`;
+ $('#pgb').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{PG.trab=b.dataset.v;PG.tab='det';pgShell()})}
+let DET=null;
+async function pgDet(){
+ $('#pgb').innerHTML=`<div class="card np"><label>Trabajador<select id="dtw">${optH(sel(PER.map(p=>[p.ID,p.Nombres])),PG.trab)}</select></label><button class="gold" id="dtv">Ver detalle</button><button id="dtp">Boleta PDF</button><button id="dtc">Copiar texto para WhatsApp</button></div><div id="dto"></div>`;
+ $('#dtv').onclick=dtVer;$('#dtw').onchange=e=>{PG.trab=e.target.value};
+ $('#dtp').onclick=async()=>{if(!PG.trab)return toast('Elija un trabajador',1);const r=await call('pagosDetallePDF',{TrabajadorID:PG.trab,Desde:PG.d,Hasta:PG.h});if(!r)return;
+  const bin=atob(r.Base64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'application/pdf'}));a.download=r.Nombre;document.body.appendChild(a);a.click();a.remove();toast('PDF generado')};
+ $('#dtc').onclick=async()=>{if(!DET||DET.TrabajadorID!==PG.trab)await dtVer();if(!DET)return;const T=DET.Totales,m=money;
+  const tx=`*2E LOGISTIC – Detalle de pago*\nTrabajador: ${DET.Trabajador}\nPeriodo: ${fd(DET.Desde)} al ${fd(DET.Hasta)}\nDías trabajados: ${DET.Dias}\nJornales: ${m(T.Jornales)}\nBonos: ${m(T.Bonos)}\nAlimentación: ${m(T.Alimentacion)}\nPasajes: ${m(T.Pasajes)}\nTotal bruto: ${m(T.Bruto)}\nAdelantos: -${m(T.Adelantos)}\nDescuentos: -${m(T.Descuentos)}\n*Neto a pagar: ${m(T.Neto)}*\nPagado: ${m(T.Pagado)}\n*Saldo pendiente: ${m(T.Saldo)}*`;
+  try{await navigator.clipboard.writeText(tx);toast('Texto copiado: péguelo en WhatsApp')}catch(e){prompt('Copie este texto:',tx)}};
+ if(PG.trab)dtVer()}
+async function dtVer(){
+ if(!PG.trab)return toast('Elija un trabajador',1);
+ const r=await call('pagosDetalleTrabajador',{TrabajadorID:PG.trab,Desde:PG.d,Hasta:PG.h});if(!r)return;DET=r;const T=r.Totales;
+ $('#dto').innerHTML=`<div class="card"><h3>${esc(r.Trabajador)}</h3><div>Periodo: <b>${fd(r.Desde)}</b> al <b>${fd(r.Hasta)}</b> · Días trabajados: <b>${r.Dias}</b></div>${r.Avisos.map(a=>`<div class="note">${esc(a)}</div>`).join('')}
+ ${r.DiasSinLiquidar?`<div class="note">${r.DiasSinLiquidar} día(s) sin liquidar: ${money(r.JornalesSinLiquidar)} (se cuentan como pendientes).</div>`:''}</div>
+ <div class="grid">${kpi('Total de jornales',T.Jornales)}${kpi('Bonos',T.Bonos)}${kpi('Alimentación',T.Alimentacion)}${kpi('Pasajes',T.Pasajes)}${kpi('Total bruto',T.Bruto)}${kpi('Adelantos',T.Adelantos)}${kpi('Descuentos',T.Descuentos)}${kpi('Total neto a pagar',T.Neto)}${kpi('Monto pagado',T.Pagado)}${kpi('Saldo pendiente',T.Saldo,1)}</div>
+ <h3>Asistencia, cargo y tarifa de cada día</h3>${table([['FechaT','Fecha'],['Dia','Día'],['Cargo','Cargo del día'],['BK','Ruta'],['TarifaT','Tarifa'],['Liquidado','Liquidado en']],r.Asistencias.map(a=>Object.assign({},a,{FechaT:fd(a.Fecha),TarifaT:a.Tarifa==null?'POR REVISAR':money(a.Tarifa),Liquidado:a.Liquidado||'Sin liquidar'})))}
+ <h3>Liquidaciones</h3>${table([['Periodo','Periodo'],['PagoDias','Jornales','$'],['TotalBruto','Bruto','$'],['Adelantos','Adel.','$'],['Descuentos','Desc.','$'],['TotalPagar','Neto','$'],['Pagado','Pagado','$'],['Saldo','Saldo','$'],['Estado','Estado']],r.Liquidaciones)}
+ <h3>Pagos realizados</h3>${table([['FechaT','Fecha'],['Periodo','Periodo'],['Importe','Importe','$'],['Cuenta','Cuenta'],['Referencia','Referencia']],r.Pagos.map(x=>Object.assign({},x,{FechaT:fd(x.Fecha)})))}
+ <h3>Adelantos entregados en el periodo</h3>${table([['FechaT','Fecha'],['Importe','Importe','$'],['Cuenta','Cuenta'],['Motivo','Motivo'],['Estado','Estado']],r.Adelantos.map(x=>Object.assign({},x,{FechaT:fd(x.Fecha)})))}
+ ${r.AdelantosPendientes?`<div class="note">Adelantos entregados aún sin descontar: ${money(r.AdelantosPendientes)}</div>`:''}`}
+/* --- Liquidaciones y pagos --- */
+let LQ=null;
+async function pgLiq(){
+ const rows=await call('listPagosEstado');if(!rows)return;rows.sort((a,b)=>a.Desde<b.Desde?1:-1);
+ $('#pgb').innerHTML=`<form id="lf" class="card grid"><div class="note" style="grid-column:1/-1">Aquí se liquida el periodo trabajado. El pago se registra aparte, con su propia fecha, y puede ser parcial.</div>
+ <label>Trabajador<select name="TrabajadorID">${optH(wk(),'')}</select></label><label>Periodo (ej. Semana 47)<input name="Periodo"></label><label>Desde<input type="date" name="Desde"></label><label>Hasta<input type="date" name="Hasta"></label>
+ <label>Bonos<input type="number" step="0.01" name="Bonos"></label><label>Alimentación<input type="number" step="0.01" name="Alimentacion"></label><label>Pasajes<input type="number" step="0.01" name="Pasajes"></label><label>Descuentos<input type="number" step="0.01" name="Descuentos"></label>
+ <div style="grid-column:1/-1"><b>Adelantos a descontar</b><div id="lad"><small>Elija trabajador y fechas.</small></div><label>Otros adelantos sin registro (no generan movimiento de caja)<input type="number" step="0.01" name="AdelantosOtros"></label></div>
+ <div class="note" id="lpv" style="grid-column:1/-1">Elija trabajador y fechas para calcular.</div><div style="grid-column:1/-1"><button class="gold" id="lsb">Guardar liquidación</button><button type="button" id="lnw">Nuevo</button></div></form>
+ <div id="lpay"></div>${table([['Trabajador','Trabajador'],['Periodo','Periodo'],['Desde','Desde'],['Hasta','Hasta'],['TotalBruto','Bruto','$'],['Adelantos','Adel.','$'],['Descuentos','Desc.','$'],['TotalPagar','A pagar','$'],['Pagado','Pagado','$'],['Saldo','Saldo','$'],['EstadoCalc','Estado']],rows,(x,i)=>`<button data-e="${i}">Editar</button>${x.Saldo>0?`<button class="gold" data-p="${i}">Pagar</button>`:''}<button data-ab="${i}">Pagos</button><button class="red" data-a="${i}">Anular</button>`)}`;
+ const f=$('#lf');LQ=null;
+ const prev=async()=>{const d=Object.fromEntries(new FormData(f));if(!d.TrabajadorID||!d.Desde||!d.Hasta){$('#lpv').textContent='Elija trabajador y fechas para calcular.';return}
+  const c=await call('calcDias',{TrabajadorID:d.TrabajadorID,Desde:d.Desde,Hasta:d.Hasta});if(!c)return;
+  const n=k=>+d[k]||0,ad=[...f.querySelectorAll('.lck:checked')].reduce((s,x)=>s+(+x.dataset.i||0),0)+n('AdelantosOtros'),br=c.PagoDias+n('Bonos')+n('Alimentacion')+n('Pasajes');
+  $('#lpv').innerHTML=`${c.DiasSinTarifa?'<div class="note">'+c.DiasSinTarifa+' día(s) sin tarifa histórica confirmada: no se puede liquidar hasta confirmarlos en «Tarifas por revisar».</div>':''}Días trabajados: <b>${c.Dias}</b> · Jornales: <b>${money(c.PagoDias)}</b> · Total bruto: <b>${money(br)}</b> · Adelantos: <b>${money(ad)}</b> · Descuentos: <b>${money(n('Descuentos'))}</b> · Total neto a pagar: <b style="color:var(--g)">${money(br-ad-n('Descuentos'))}</b>`};
+ const cargaAd=async(def)=>{const d=Object.fromEntries(new FormData(f));if(!d.TrabajadorID){$('#lad').innerHTML='<small>Elija trabajador.</small>';return}
+  const a=await call('adelantosDisponibles',{TrabajadorID:d.TrabajadorID,PagoID:LQ?LQ.ID:''});if(!a)return;
+  $('#lad').innerHTML=a.length?a.map(x=>`<label><input type="checkbox" class="lck" value="${x.ID}" data-i="${x.Importe}" ${x.Vinculado||(!LQ&&(!d.Hasta||x.Fecha<=d.Hasta))?'checked':''} style="width:auto"> ${fd(x.Fecha)} · ${money(x.Importe)} · ${esc(x.Cuenta)} ${esc(x.Motivo||'')}</label>`).join('')+'<small>Se marcan solos los entregados hasta el último día del periodo; marque otro si también debe descontarse.</small>':'<small>Este trabajador no tiene adelantos pendientes.</small>';
+  if(def!==undefined)f.elements.AdelantosOtros.value=def||'';prev()};
+ f.addEventListener('input',deb(prev,400));f.elements.TrabajadorID.onchange=()=>cargaAd();f.elements.Hasta.onchange=()=>cargaAd();
+ $('#lad').addEventListener('change',prev);
+ $('#lnw').onclick=()=>{LQ=null;f.reset();$('#lad').innerHTML='<small>Elija trabajador y fechas.</small>'};
+ f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));if(LQ)d.ID=LQ.ID;d.AdelantoIDs=[...f.querySelectorAll('.lck:checked')].map(x=>x.value);
+  $('#lsb').disabled=true;const r=await call('savePago',d);$('#lsb').disabled=false;if(r){toast('Liquidación guardada');pgShell()}};
+ const L=rows;
+ $('#pgb').querySelectorAll('[data-e]').forEach(b=>b.onclick=async()=>{LQ=L[b.dataset.e];['TrabajadorID','Periodo','Desde','Hasta','Bonos','Alimentacion','Pasajes','Descuentos'].forEach(k=>{f.elements[k].value=LQ[k]==null?'':LQ[k]});
+  const otros=Math.max(0,num2(LQ.Adelantos)-num2(LQ.AdelantosRegistrados));await cargaAd(otros);scrollTo(0,0);toast('Editando: pulse «Nuevo» para cancelar')});
+ $('#pgb').querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Anular esta liquidación? Sus adelantos vuelven a quedar pendientes.'))return;if(await call('anularPago',{ID:L[b.dataset.a].ID})){toast('Liquidación anulada');pgShell()}});
+ $('#pgb').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>payPanel(L[b.dataset.p]));
+ $('#pgb').querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>payPanel(L[b.dataset.ab],true))}
+const num2=v=>Math.round((+v||0)*100)/100;
+async function payPanel(g,soloVer){
+ const ab=await call('abonosPago',{PagoID:g.ID});if(!ab)return;PG.pay={g,clave:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()};
+ $('#lpay').innerHTML=`<div class="card"><h3>${esc(g.Trabajador)} · ${esc(g.Periodo)}</h3><div>A pagar: <b>${money(g.TotalPagar)}</b> · Pagado: <b>${money(g.Pagado)}</b> · Saldo pendiente: <b style="color:var(--r)">${money(g.Saldo)}</b></div>
+ ${g.Saldo>0&&!soloVer?`<div class="grid"><label>Fecha del pago<input type="date" id="pyf" value="${today()}"></label><label>Importe<input type="number" step="0.01" id="pyi" value="${g.Saldo}"></label><label>Medio de pago (cuenta)<select id="pyc">${optH(sel(cl('CUENTA')),'')}</select></label><label>Referencia / N.º de operación<input id="pyr"></label><label>Observación<input id="pyo"></label></div><small>Si paga menos que el saldo queda un pago parcial. La fecha del pago es independiente del periodo.</small><br><button class="gold" id="pyb">Registrar pago</button>`:''}
+ <h4>Pagos registrados</h4>${table([['FechaT','Fecha'],['Importe','Importe','$'],['Cuenta','Cuenta'],['Referencia','Referencia']],ab.map(x=>Object.assign({},x,{FechaT:fd(x.Fecha)})),(x,i)=>x.Anulable?`<button class="red" data-x="${i}">Anular pago</button>`:'<small>pago anterior</small>')}</div>`;
+ const pb=$('#pyb');if(pb)pb.onclick=async()=>{pb.disabled=true;const r=await call('registrarPago',{PagoID:g.ID,Fecha:$('#pyf').value,Importe:$('#pyi').value,Cuenta:$('#pyc').value,Observacion:$('#pyo').value,Referencia:$('#pyr').value,Clave:PG.pay.clave});pb.disabled=false;if(r){toast(r.Duplicado?'Ese pago ya estaba registrado':(r.EstadoCalc==='Pagado'?'Pago registrado: PAGADO':'Pago parcial registrado. Saldo: '+money(r.Saldo)));pgShell()}};
+ $('#lpay').querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Anular este pago? El egreso de caja también se anula.'))return;if(await call('anularAbono',{ID:ab[b.dataset.x].ID})){toast('Pago anulado');pgShell()}});scrollTo(0,0)}
+/* --- Adelantos --- */
+async function pgAde(){
+ const rows=await call('listAdelantos',{});if(!rows)return;let cur=null;
+ $('#pgb').innerHTML=`<form id="af" class="card grid"><div class="note" style="grid-column:1/-1">Registre el adelanto el día que entrega el dinero. Sale de caja/bancos una sola vez y se descuenta después en la liquidación; no es un bono ni un ingreso.</div>
+ <label>Fecha de entrega<input type="date" name="Fecha" value="${today()}"></label><label>Trabajador<select name="TrabajadorID">${optH(wk(),'')}</select></label><label>Importe<input type="number" step="0.01" name="Importe"></label><label>Entregado desde (cuenta)<select name="Cuenta">${optH(sel(cl('CUENTA')),'')}</select></label><label>Motivo<input name="Motivo"></label><label>Referencia / N.º de operación<input name="Referencia"></label>
+ <div style="grid-column:1/-1"><button class="gold" id="asb">Guardar adelanto</button><button type="button" id="anw">Nuevo</button></div></form>
+ <div class="card np"><label>Ver solo a<select id="aft">${optH(sel(PER.map(p=>[p.ID,p.Nombres])),'')}</select></label></div><div id="alist"></div>`;
+ const f=$('#af'),pinta=()=>{const t=$('#aft').value,R=rows.filter(x=>!t||x.TrabajadorID===t),pend=R.filter(x=>!x.PagoID).reduce((s,x)=>s+x.Importe,0);
+  $('#alist').innerHTML=`<div class="note">Adelantos pendientes de descontar${t?'':' (todos)'}: <b>${money(pend)}</b></div>`+table([['FechaT','Fecha'],['Trabajador','Trabajador'],['Importe','Importe','$'],['Cuenta','Cuenta'],['Referencia','Referencia'],['Motivo','Motivo'],['Estado','Estado']],R.map(x=>Object.assign({},x,{FechaT:fd(x.Fecha)})),(x,i)=>x.PagoID?'':`<button data-e="${x.ID}">Editar</button><button class="red" data-a="${x.ID}">Anular</button>`);
+  $('#alist').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{cur=rows.find(x=>x.ID===b.dataset.e);['Fecha','TrabajadorID','Importe','Cuenta','Motivo','Referencia'].forEach(k=>{f.elements[k].value=cur[k]==null?'':cur[k]});scrollTo(0,0)});
+  $('#alist').querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Anular este adelanto? También se anula su egreso de caja.'))return;if(await call('anularAdelanto',{ID:b.dataset.a})){toast('Adelanto anulado');pgShell()}})};
+ $('#aft').onchange=pinta;pinta();$('#anw').onclick=()=>{cur=null;f.reset()};
+ f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));if(cur)d.ID=cur.ID;$('#asb').disabled=true;const r=await call('saveAdelanto',d);$('#asb').disabled=false;if(r){toast('Adelanto guardado');pgShell()}}}
+/* --- Reporte mensual --- */
+async function pgMes(){
+ $('#pgb').innerHTML=`<div class="card np"><label>Mes<input type="month" id="mm" value="${today().slice(0,7)}"></label><button class="gold" id="mv">Ver reporte</button></div><div id="mo"></div>`;
+ const ver=async()=>{const r=await call('pagosMensual',{Mes:$('#mm').value});if(!r)return;const T=r.Totales;
+  $('#mo').innerHTML=`<div class="grid">${kpi('Pagos realizados en el mes',T.Pagos)}${kpi('Adelantos entregados en el mes',T.Adelantos)}${kpi('TOTAL GASTADO EN PERSONAL',T.Total,1)}${kpi('Costo devengado (liquidaciones del mes)',T.Devengado)}</div>`+
+   table([['Trabajador','Trabajador'],['Pagos','Pagos del mes','$'],['Adelantos','Adelantos','$'],['Total','Total pagado','$'],['Devengado','Devengado','$']],r.Filas.concat([Object.assign({Trabajador:'TOTAL'},T)]))+
+   '<small>Se cuenta por la fecha real en que salió el dinero (pagos y adelantos), igual que en Caja y bancos. «Devengado» = bruto de las liquidaciones cuyo periodo termina en el mes. Los adelantos antiguos escritos a mano, sin registro, no tienen movimiento de caja.</small>'};
+ $('#mv').onclick=ver;ver()}
+V.pagos=()=>{PG.pay=null;DET=null;pgShell()};
+
+/* ---------- Gastos ---------- */
+V.gastos=()=>crud({title:'Compras y gastos',list:'listGastos',save:'saveGasto',anular:'anularGasto',
+ fields:[{k:'Fecha',l:'Fecha',t:'date',d:today(),r:1},{k:'Categoria',l:'Categoría',t:'select',o:()=>sel(cl('CATEGORIA')),r:1},{k:'Descripcion',l:'Descripción',r:1},{k:'Proveedor',l:'Proveedor'},{k:'Comprobante',l:'N.º de comprobante'},{k:'Importe',l:'Importe (S/)',t:'number',r:1},{k:'MedioPago',l:'Medio de pago (cuenta)',t:'select',o:()=>sel(cl('CUENTA')),r:1},{k:'Observaciones',l:'Observaciones',t:'textarea'}],
+ cols:[['Fecha','Fecha'],['Categoria','Categoría'],['Descripcion','Descripción'],['Proveedor','Proveedor'],['Comprobante','Comprob.'],['Importe','Importe','$'],['MedioPago','Cuenta']]});
+/* ---------- Caja y bancos ---------- */
+const cajaCrud=()=>crud({title:'Caja y bancos',list:'listCajaV',save:'saveCaja',anular:'anularCaja',canEdit:r=>r.Origen==='MANUAL'&&!r.ConciliadoEn,
+ top:'<div class="grid" id="sal"></div>',
+ after:async()=>{const s=await call('saldos')||{};$('#sal').innerHTML=Object.keys(s).map(k=>`<div class="card kpi"><small>Saldo ${esc(k)}</small><b>${money(s[k])}</b></div>`).join('')||'<div class="note">Registre primero un «Saldo inicial» por cada cuenta.</div>'},
+ extra:'<div class="note">Los pagos, adelantos y gastos se reflejan aquí automáticamente (una sola vez). Las transferencias entre cuentas no son ingresos ni gastos. Los préstamos son financiamiento: use la pestaña «Préstamos».</div>',
+ fields:[{k:'Fecha',l:'Fecha',t:'date',d:today(),r:1},{k:'Tipo',l:'Tipo de movimiento',t:'select',o:()=>[['Saldo inicial','Saldo inicial'],['Ingreso','Ingreso'],['Egreso','Egreso'],['Transferencia','Transferencia'],['Préstamo recibido','Préstamo recibido'],['Devolución entregada','Devolución de préstamo entregada'],['Interés de préstamo','Interés de préstamo pagado'],['Préstamo otorgado','Préstamo otorgado'],['Devolución recibida','Devolución recibida'],['Reembolso recibido','Reembolso recibido'],['Reembolso entregado','Reembolso entregado']],r:1},{k:'Concepto',l:'Concepto',r:1},{k:'Importe',l:'Importe (S/)',t:'number',r:1},{k:'Cuenta',l:'Cuenta (origen)',t:'select',o:()=>sel(cl('CUENTA')),r:1},{k:'CuentaDestino',l:'Cuenta destino (solo transferencias)',t:'select',o:()=>sel(cl('CUENTA'))},{k:'Contraparte',l:'Contraparte (obligatoria en préstamos)'},{k:'Referencia',l:'Referencia / N.º de operación'},{k:'Observacion',l:'Observación',t:'textarea'}],
+ cols:[['Fecha','Fecha'],['Tipo','Tipo'],['Concepto','Concepto'],['Importe','Importe','$'],['Cuenta','Cuenta'],['CuentaDestino','Destino'],['Contraparte','Contraparte'],['Referencia','Referencia'],['Origen','Origen'],['ConciliadoT','Conciliado']]});
+/* ---------- Rutas ---------- */
+V.rutas=()=>crud({title:'Registro de rutas',list:'listRutas',save:'saveRuta',anular:'anularRuta',
+ fields:[{k:'Fecha',l:'Fecha',t:'date',d:today(),r:1},{k:'Ruta',l:'Código de ruta',t:'select',o:()=>sel(cl('RUTA')),r:1},{k:'Programados',l:'Clientes programados',t:'number',r:1},{k:'Atendidos',l:'Clientes atendidos',t:'number'},{k:'CajasEntregadas',l:'Cajas entregadas',t:'number'},{k:'CajasRechazadas',l:'Cajas rechazadas',t:'number'},{k:'Observaciones',l:'Observaciones',t:'textarea'}],
+ extra:'<div class="note">Los clientes pendientes se calculan solos (programados − atendidos).</div>',
+ cols:[['Fecha','Fecha'],['Ruta','Ruta'],['Programados','Program.'],['Atendidos','Atend.'],['Pendientes','Pend.'],['CajasEntregadas','Cajas ent.'],['CajasRechazadas','Cajas rech.']]});
+/* ---------- Reportes ---------- */
+V.reportes=async()=>{const T=[['asistencia','Asistencia individual'],['diasTrabajados','Días trabajados por persona'],['pagos','Pagos individuales (descuentos y adelantos)'],['costoPersonal','Costo total del personal'],['gastos','Compras y gastos'],['caja','Ingresos y egresos (movimientos)'],['balance','Balance'],['rutas','Productividad por ruta'],['gastosCategoria','Gastos por categoría y periodo'],['gastosMensual','Gastos por mes y categoría'],['ingresosEgresos','Resumen de ingresos y egresos'],['balanceMensual','Balance mensual (mes de «Desde»)'],['productividadBK','Productividad por BK (rutas, cajas y costo)'],['costosPersonal','Costos del personal por trabajador'],['pagosMes','Pagos del mes por trabajador y total de personal (mes de «Desde»)'],['pagosPendientes','Pagos pendientes'],['saldos','Saldos de caja y bancos (al «Hasta»)'],['prestamos','Préstamos pendientes']];
+ const d=new Date(),iso=x=>x.toLocaleDateString('en-CA'),mon=new Date(d);mon.setDate(d.getDate()-((d.getDay()+6)%7));
+ main.innerHTML=`<h2>Reportes</h2><div class="card grid np"><label>Reporte<select id="rt">${optH(T,'asistencia')}</select></label><label>Desde<input type="date" id="rd" value="${iso(mon)}"></label><label>Hasta<input type="date" id="rh" value="${today()}"></label><label>Trabajador (opcional)<select id="rw">${optH(wk(),'')}</select></label>
+ <div style="grid-column:1/-1"><button id="qh">Hoy</button><button id="qs">Esta semana</button><button id="qm">Este mes</button><button class="gold" id="rv">Ver reporte</button><button id="rp">Imprimir / PDF</button><button id="rx">Exportar a Excel</button></div></div><div class="card"><div class="ph"><h2>2E LOGISTIC — <span id="rtt"></span></h2></div><div id="ro"><small>Elija un reporte y pulse «Ver reporte».</small></div></div>`;
+ let data=[];const set=(a,b)=>{$('#rd').value=a;$('#rh').value=b};
+ $('#qh').onclick=()=>set(today(),today());$('#qs').onclick=()=>set(iso(mon),today());$('#qm').onclick=()=>set(today().slice(0,8)+'01',today());
+ $('#rv').onclick=async()=>{const NUEVOS=['gastosCategoria','gastosMensual','ingresosEgresos','balanceMensual','productividadBK','costosPersonal','pagosMes','pagosPendientes','saldos','prestamos'];const r=NUEVOS.includes($('#rt').value)?await call('reporteIntegral',{Tipo:$('#rt').value,Desde:$('#rd').value,Hasta:$('#rh').value}):await call('reporte',{tipo:$('#rt').value,desde:$('#rd').value,hasta:$('#rh').value,TrabajadorID:$('#rw').value});if(!r)return;data=r;
+  $('#rtt').textContent=$('#rt').selectedOptions[0].text+' ('+$('#rd').value+' a '+$('#rh').value+')';
+  $('#ro').innerHTML=r.length?`<div class="tw"><table><tr>${Object.keys(r[0]).map(k=>`<th>${k}</th>`).join('')}</tr>${r.map(x=>`<tr>${Object.values(x).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`:'No hay datos en ese periodo.'};
+ $('#rp').onclick=()=>data.length?print():toast('Primero genere un reporte',1);
+ $('#rx').onclick=()=>{if(!data.length)return toast('Primero genere un reporte',1);const k=Object.keys(data[0]),q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const csv='\ufeff'+[k.map(q).join(';')].concat(data.map(r=>k.map(x=>q(r[x])).join(';'))).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='reporte_2E_'+$('#rt').value+'.csv';a.click()}};
+/* ---------- Configuración ---------- */
+V.config=async()=>{const T={CARGO:'Cargos y tarifa diaria',CATEGORIA:'Categorías de gasto',RUTA:'Rutas',CUENTA:'Cuentas (caja y bancos)'};
+ main.innerHTML='<h2>Configuración</h2>'+Object.keys(T).map(t=>`<div class="card"><h3>${T[t]}</h3>${CFG[t].map(x=>`<div class="row" data-id="${x.ID}" data-t="${t}"><input class="k" value="${esc(x.Clave)}">${t==='CARGO'?`<input class="v" type="number" step="0.01" value="${x.Valor}">`:''}<button class="sv">Guardar</button><button class="red off">Quitar</button></div>`).join('')}<div class="row" data-t="${t}"><input class="k" placeholder="Nuevo">${t==='CARGO'?'<input class="v" type="number" step="0.01" placeholder="Tarifa diaria">':''}<button class="gold sv">Agregar</button></div></div>`).join('');
+ main.onclick=async e=>{const b=e.target.closest('.sv,.off');if(!b)return;const r=b.parentElement,v=r.querySelector('.v');
+  if(b.classList.contains('off')&&!confirm('¿Quitar de las listas? El historial se conserva.'))return;
+  const o={ID:r.dataset.id,Tipo:r.dataset.t,Clave:r.querySelector('.k').value,Valor:v?v.value:'',Activo:b.classList.contains('off')?'NO':'SI'};
+  if(await call('saveConfig',o)){toast('Guardado');await base();V.config()}}};
+
+/* ---------- Asistencia por WhatsApp · cierre · historial · asistencia perfecta (v2) ---------- */
+let W=null;
+const wpay=()=>({Fecha:$('#wf').value,BK:W.BK,Rutas:W.Rutas,Texto:W.Texto,Reemplaza:W.Reemplaza||W.Corr||'',Items:W.Items.map(i=>({TrabajadorID:i.TrabajadorID,Cargo:i.Cargo,Tarifa:i.TarOtro&&!(+i.Tarifa>0)?'':(i.Tarifa==null?'':i.Tarifa),Funcion:i.Funcion,NombreMensaje:i.NombreMensaje,ReemplazarManual:!!i.ReemplazarManual}))});
+async function wval(){const r=await call('waValidar',wpay());if(r)W.V=r;wview()}
+const badge=e=>e==='ok'?'<span class="b ok">coincide</span>':e==='man'?'<span class="b ok">elegido</span>':e==='sugerencia'?'<span class="b wa">revise el nombre</span>':'<span class="b er">no coincide</span>';
+function wview(){
+ const box=$('#wv');if(!W){box.innerHTML='';return}
+ const v=W.V||{General:[],Items:[],BKExistente:null};
+ const bad=v.General.length>0||!W.Items.length||v.Items.some(x=>x.errores.length)||!W.V||W.Items.some(i=>i.TarOtro&&!(+i.Tarifa>0));
+ const pers=sel(PER.map(p=>[p.ID,p.Nombres+(p.Estado==='Activo'?'':' (inactivo)')]));
+ box.innerHTML=`<div class="card"><h3>Vista previa${W.Corr?' (corrección de un reporte guardado)':''}</h3>
+ ${W.Avisos.map(a=>`<div class="note">${esc(a)}</div>`).join('')}
+ <div class="grid"><label>Código BK<input id="wbk" value="${esc(W.BK)}"></label><label>Rutas planificadas<input id="wru" type="number" min="0" value="${esc(W.Rutas)}"></label></div>
+ ${W.BKNuevo?'<div class="note">BK nuevo: se agregará a la lista de rutas.</div>':''}
+ ${v.General.map(a=>`<div class="note">${esc(a)}</div>`).join('')}
+ ${v.BKExistente&&!W.Corr?`<label><input type="checkbox" id="wrb" ${W.Reemplaza?'checked':''} style="width:auto"> Reemplazar el BK ya guardado (${esc(v.BKExistente.BK)})</label>`:''}
+ <div class="tw"><table><tr><th>Función</th><th>En el mensaje</th><th>Trabajador</th><th>Cargo</th><th>Tarifa</th><th></th></tr>
+ ${W.Items.map((it,i)=>{const x=v.Items[i]||{errores:[],avisos:[]},m=x.errores.concat(x.avisos).length;
+  return `<tr data-i="${i}"><td>${esc(it.Funcion)}</td><td>${esc(it.NombreMensaje)}<br>${badge(it.Estado)}</td><td>${selH('sw',pers,it.TrabajadorID)}</td><td>${selH('sc',sel(cl('CARGO')),it.Cargo)}</td><td>${tarH(it.Tarifa,it.TarOtro,'Según cargo')}${x.tarifa!=null?'<br><small>Aplicada: '+money(x.tarifa)+'</small>':''}${it.TarOtro&&!(+it.Tarifa>0)?'<br><span class="b er">Escriba el importe</span>':''}</td><td><button class="red wq">Quitar</button></td></tr>`+
+  (m?`<tr><td colspan="6">${x.errores.map(t=>`<span class="b er">${esc(t)}</span> `).join('')}${x.avisos.map(t=>`<span class="b wa">${esc(t)}</span> `).join('')}${x.manual?`<label><input type="checkbox" class="wm" data-i="${i}" ${it.ReemplazarManual?'checked':''} style="width:auto"> Reemplazar registro manual</label>`:''}</td></tr>`:'')}).join('')}
+ </table></div>
+ <button class="gold" id="wg" ${bad?'disabled':''}>Confirmar y guardar</button><button id="wcn">Cancelar</button></div>`;
+ const rd=()=>{W.BK=$('#wbk').value;W.Rutas=$('#wru').value};
+ $('#wbk').onchange=async()=>{rd();await wval()};$('#wru').onchange=async()=>{rd();await wval()};
+ const rb=$('#wrb');if(rb)rb.onchange=async e=>{rd();W.Reemplaza=e.target.checked?v.BKExistente.ID:'';await wval()};
+ box.querySelectorAll('tr[data-i]').forEach(tr=>{const it=W.Items[tr.dataset.i];
+  tr.querySelector('.sw').onchange=async e=>{rd();it.TrabajadorID=e.target.value;it.Estado=it.TrabajadorID?'man':'no';it.ReemplazarManual=false;await wval()};
+  tr.querySelector('.sc').onchange=async e=>{rd();it.Cargo=e.target.value;await wval()};
+  tr.querySelector('.ts').onchange=async e=>{rd();const val=e.target.value;if(val==='otro'){it.TarOtro=true;it.Tarifa='';wview();const x=$('#wv').querySelector('tr[data-i="'+tr.dataset.i+'"] .tx');if(x)x.focus();return}it.TarOtro=false;it.Tarifa=val;await wval()};
+  tr.querySelector('.tx').onchange=async e=>{rd();it.Tarifa=e.target.value;it.TarOtro=true;await wval()};
+  tr.querySelector('.wq').onclick=async()=>{rd();W.Items.splice(+tr.dataset.i,1);await wval()}});
+ box.querySelectorAll('.wm').forEach(c=>c.onchange=async()=>{rd();W.Items[c.dataset.i].ReemplazarManual=c.checked;await wval()});
+ $('#wcn').onclick=()=>{W=null;wview()};
+ $('#wg').onclick=async e=>{rd();e.target.disabled=true;const r=await call('waGuardar',wpay());e.target.disabled=false;
+  if(r){toast('BK '+r.BK+' guardado ('+r.Personas+' personas)');W=null;$('#wt').value='';wview();wlist()}else await wval()};
+}
+async function wlist(){
+ const f=$('#wf').value,d=await call('asistenciaDia',{Fecha:f});if(!d)return;
+ const cerr=d.Cierre&&d.Cierre.Estado==='Cerrado';
+ $('#wl').innerHTML=`<h3>Reportes BK guardados · ${esc(f)}</h3>`+(d.Mensajes.map((m,i)=>`<div class="card"><b>${esc(m.BK)}</b> · rutas planificadas: ${esc(m.Rutas===''?'—':m.Rutas)} · ${m.Detalle.length} personas <small>(${esc(m.Hora)})</small><div><small>${m.Detalle.map(x=>esc(x.Trabajador)+' — '+esc(x.Cargo)+' ('+money(x.Tarifa)+')').join('<br>')}</small></div>${cerr?'':`<button data-c="${i}">Corregir</button><button class="red" data-q="${i}">Anular</button>`}</div>`).join('')||'<small>Aún no hay reportes BK para esta fecha.</small>');
+ $('#wl').onclick=async e=>{const c=e.target.dataset.c,q=e.target.dataset.q;
+  if(c!==undefined){const m=d.Mensajes[c];W={BK:m.BK,Rutas:m.Rutas,Texto:m.Texto,Avisos:[],BKNuevo:false,Reemplaza:'',Corr:m.ID,V:null,Items:m.Detalle.map(x=>({Funcion:x.Funcion,NombreMensaje:x.NombreMensaje||x.Trabajador,TrabajadorID:x.TrabajadorID,Cargo:x.Cargo,Tarifa:x.Tarifa,Estado:'man'}))};await wval();scrollTo(0,0)}
+  if(q!==undefined){const mo=prompt('Motivo de la anulación:');if(!mo)return;if(await call('waAnular',{ID:d.Mensajes[q].ID,Motivo:mo})){toast('Reporte anulado');wlist()}}};
+ const c=d.Cierre;
+ $('#wc').innerHTML=cerr?`<h3>Día cerrado</h3><div class="note">${c.SinOperacion==='SI'?'Día sin operación.':esc(c.Presentes)+' asistentes · '+esc(c.Faltas)+' faltas generadas.'}</div>
+  <p><small>Para corregir este día, reábralo con autorización:</small></p><div class="grid"><label>Motivo<input id="rm"></label><label>Quién autoriza<input id="ra"></label><label>PIN de supervisión<input id="rp" type="password" inputmode="numeric" autocomplete="off"></label></div>
+  <button class="red" id="rb">Reabrir día</button>`
+  :`<h3>Cierre del día</h3>${c&&c.Estado==='Reabierto'?'<div class="note">Día reabierto. Corrija lo necesario y vuelva a cerrarlo.</div>':''}
+  <label><input type="checkbox" id="so" style="width:auto"> Sin operación (feriado o día sin trabajo): no genera faltas</label>
+  <button class="gold" id="cp">Cerrar asistencia del día</button><div id="cr"></div>`;
+ if(cerr)$('#rb').onclick=async()=>{if(await call('reabrirDia',{Fecha:f,Motivo:$('#rm').value,Autoriza:$('#ra').value,Pin:$('#rp').value})){toast('Día reabierto');wlist()}};
+ else $('#cp').onclick=async()=>{const r=await call('cierrePrevio',{Fecha:f,SinOperacion:$('#so').checked});if(!r)return;
+  $('#cr').innerHTML=`<div class="note">${r.SinOperacion?'Se cerrará el día como SIN OPERACIÓN (sin faltas).':`Asistentes registrados: <b>${r.Presentes}</b>.<br>${r.Domingo?'Domingo: no se generan faltas.':`Se marcará como FALTA a ${r.Faltantes.length} trabajador(es) activo(s) que no aparecen${r.Faltantes.length?':<br><small>'+r.Faltantes.map(esc).join(', ')+'</small>':'.'}`}`}</div><button class="gold" id="cc">Confirmar cierre</button>`;
+  $('#cc').onclick=async()=>{const x=await call('cerrarDia',{Fecha:f,SinOperacion:$('#so').checked});if(x){toast('Día cerrado: '+x.Presentes+' asistentes, '+x.Faltas+' faltas');wlist()}}};
+}
+V.whatsapp=async()=>{
+ const st=await call('asistenciaEstado');if(!st)return;
+ if(!st.migrado){main.innerHTML='<h2>Asistencia por WhatsApp</h2><div class="note">Falta ejecutar la migración <b>migrarAsistenciaV2</b> en Apps Script. Siga las instrucciones de instalación.</div>';return}
+ W=null;
+ main.innerHTML=`<h2>Asistencia por WhatsApp</h2><div class="card"><label>Fecha<input type="date" id="wf" value="${today()}"></label>
+ <label>Mensaje del supervisor (un BK por mensaje)<textarea id="wt" rows="9" placeholder="Pegue aquí el mensaje completo"></textarea></label>
+ <button class="gold" id="wp">Procesar mensaje</button><button id="wx">Limpiar</button></div><div id="wv"></div><div class="card" id="wl"></div><div class="card" id="wc"></div>`;
+ $('#wf').onchange=()=>{W=null;wview();wlist()};
+ $('#wx').onclick=()=>{W=null;$('#wt').value='';wview()};
+ $('#wp').onclick=async()=>{const r=await call('waParse',{Fecha:$('#wf').value,Texto:$('#wt').value});if(!r)return;
+  W={BK:r.BK,Rutas:r.Rutas,Items:r.Items,Avisos:r.Avisos,BKNuevo:r.BKNuevo,Texto:$('#wt').value,Reemplaza:'',Corr:'',V:null};await wval()};
+ await wlist();
+};
+V.historial=async()=>{
+ main.innerHTML=`<h2>Historial del trabajador</h2><div class="card grid np"><label>Trabajador<select id="hw">${optH(sel(PER.map(p=>[p.ID,p.Nombres])),'')}</select></label>
+ <label>Desde<input type="date" id="hd" value="${today().slice(0,8)}01"></label><label>Hasta<input type="date" id="hh" value="${today()}"></label><div><button class="gold" id="hv">Ver historial</button></div></div><div class="card" id="ho"><small>Elija un trabajador y el rango de fechas.</small></div>`;
+ $('#hv').onclick=async()=>{const r=await call('historialTrabajador',{TrabajadorID:$('#hw').value,Desde:$('#hd').value,Hasta:$('#hh').value});if(!r)return;
+  $('#ho').innerHTML=`<h3>${esc(r.Trabajador)}</h3><div class="note">Días trabajados: <b>${r.DiasTrabajados}</b> · Jornales: <b>${money(r.Jornales)}</b>${r.Pendientes?' · Días pendientes de cierre: '+r.Pendientes:''}</div>`+
+   table([['Fecha','Fecha'],['Dia','Día'],['Texto','Estado'],['Cargo','Cargo del día'],['BK','Ruta BK'],['JornalT','Jornal']],r.Dias.map(x=>Object.assign({},x,{JornalT:x.Jornal==null?'—':money(x.Jornal)})))}
+};
+V.perfecta=async()=>{
+ main.innerHTML=`<h2>Asistencia perfecta (lunes a sábado)</h2><div class="card grid np"><label>Cualquier fecha de la semana<input type="date" id="pf" value="${today()}"></label><div><button class="gold" id="pv">Ver semana</button><button id="pd">Descargar PDF</button></div></div><div class="card" id="po"><small>Elija la semana.</small></div>`;
+ const T={A:'✔',F:'✘',D:'D',SO:'S/O',P:'Pend.',PRE:'—',DOM:'—'};
+ $('#pv').onclick=async()=>{const r=await call('asistenciaPerfecta',{Fecha:$('#pf').value});if(!r)return;
+  $('#po').innerHTML=`<h3>Semana del ${r.Desde} al ${r.Hasta}</h3><div class="tw"><table><tr><th>Trabajador</th>${r.Dias.map(d=>`<th>${d.Dia} ${d.Fecha.slice(8)}</th>`).join('')}<th>Asist.</th><th>Faltas</th><th>Resultado</th></tr>${r.Filas.map(f=>`<tr><td>${esc(f.Trabajador)}</td>${f.Dias.map(d=>`<td>${T[d.E]}</td>`).join('')}<td>${f.Asistencias}</td><td>${f.Faltas}</td><td><span class="b ${f.Resultado==='Califica'?'ok':f.Resultado==='Pendiente'?'wa':'er'}">${f.Resultado}</span></td></tr>`).join('')}</table></div><small>✔ asistió · ✘ falta · D descanso · S/O sin operación · Pend. día aún no cerrado</small>`};
+ $('#pd').onclick=async()=>{const r=await call('perfectaPDF',{Fecha:$('#pf').value});if(!r)return;
+  const bin=atob(r.Base64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'application/pdf'}));a.download=r.Nombre;document.body.appendChild(a);a.click();a.remove();toast('PDF generado')};
+};
+{const _cfg=V.config;V.config=async()=>{await _cfg();
+ main.insertAdjacentHTML('beforeend',`<div class="card"><h3>PIN de supervisión (para reabrir días cerrados)</h3><p><small>Se guarda cifrado fuera de la hoja. Use de 4 a 8 números.</small></p><div class="grid"><label>PIN actual (si ya existe)<input id="pa" type="password" inputmode="numeric" autocomplete="off"></label><label>PIN nuevo<input id="pn" type="password" inputmode="numeric" autocomplete="off"></label></div><button class="gold" id="ps">Guardar PIN</button></div>`);
+ $('#ps').onclick=async()=>{if(await call('pinEstablecer',{PinActual:$('#pa').value,PinNuevo:$('#pn').value})){toast('PIN guardado');$('#pa').value='';$('#pn').value=''}}}}
+
+/* ---------- v5: Tarifas por revisar · Caja (préstamos y conciliación) · Panel financiero ---------- */
+async function pgTar(){
+ const r=await call('tarifasPendientes',{});if(!r)return;
+ if(!r.Total){$('#pgb').innerHTML='<div class="card">No hay días trabajados con tarifa pendiente de revisión.</div>';return}
+ const sh=r.Items.slice(0,400);
+ $('#pgb').innerHTML=`<div class="note">Estos <b>${r.Total}</b> días trabajados se registraron antes de que el sistema guardara la tarifa de cada jornada. <b>No se les asigna ninguna tarifa automáticamente</b> y no se suman a los pagos hasta que usted confirme el importe real (según su planilla o boletas de ese momento). La «tarifa de hoy» es solo una referencia y puede no ser la que correspondía.${r.Total>sh.length?' Se muestran los primeros '+sh.length+'; al confirmar, vuelva a abrir para ver el resto.':''}</div>
+ <div class="card np"><label>Importe real para los marcados (S/)<input type="number" step="0.01" id="tpx"></label><button id="tpa">Aplicar a los marcados</button><label style="display:inline"><input type="checkbox" id="tpm" style="width:auto"> Marcar todos</label></div>
+ <div class="tw"><table><tr><th></th><th>Fecha</th><th>Trabajador</th><th>Cargo</th><th>Ruta</th><th>Tarifa de hoy (referencia)</th><th>Importe real (S/)</th></tr>${sh.map((x,i)=>`<tr><td><input type="checkbox" class="tpk" data-i="${i}" style="width:auto"></td><td>${fd(x.Fecha)}</td><td>${esc(x.Trabajador)}</td><td>${esc(x.Cargo)}</td><td>${esc(x.Ruta)}</td><td>${money(x.TarifaVigenteHoy)}</td><td><input type="number" step="0.01" class="tpi" data-i="${i}" style="width:110px"></td></tr>`).join('')}</table></div>
+ <div class="card grid"><label>Fuente / motivo (obligatorio)<input id="tpo" placeholder="Ej.: planilla de octubre firmada"></label><label>Quién autoriza<input id="tpu"></label><label>PIN de supervisión<input id="tpp" type="password" inputmode="numeric" autocomplete="off"></label><div><button class="gold" id="tpc">Confirmar tarifas</button></div></div>`;
+ $('#tpm').onchange=e=>$('#pgb').querySelectorAll('.tpk').forEach(c=>{c.checked=e.target.checked});
+ $('#tpa').onclick=()=>{const v=$('#tpx').value;if(!v)return toast('Escriba el importe',1);$('#pgb').querySelectorAll('.tpk:checked').forEach(c=>{$('#pgb').querySelector('.tpi[data-i="'+c.dataset.i+'"]').value=v})};
+ $('#tpc').onclick=async e=>{const items=[...$('#pgb').querySelectorAll('.tpi')].filter(i=>i.value).map(i=>({ID:sh[i.dataset.i].ID,Tarifa:i.value}));
+  if(!items.length)return toast('Escriba el importe real de al menos un día',1);
+  if(!confirm('Se guardará el importe indicado en '+items.length+' día(s) y quedará en auditoría. ¿Continuar?'))return;
+  e.target.disabled=true;const x=await call('confirmarTarifas',{Items:items,Motivo:$('#tpo').value,Autoriza:$('#tpu').value,Pin:$('#tpp').value});e.target.disabled=false;
+  if(x){toast(x.Confirmados+' tarifa(s) confirmadas');pgShell()}}}
+/* --- Caja y bancos con pestañas --- */
+let CJ={tab:'mov'};
+const cjBar=()=>`<div class="np" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${[['mov','Movimientos'],['pre','Préstamos'],['con','Conciliación bancaria']].map(t=>`<button class="${CJ.tab===t[0]?'gold':''}" data-ct="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+V.caja=async()=>{
+ if(CJ.tab==='mov'){await cajaCrud();main.insertAdjacentHTML('afterbegin',cjBar())}
+ else{main.innerHTML='<h2>Caja y bancos</h2>'+cjBar()+'<div id="cjb"></div>';await(CJ.tab==='pre'?cjPre():cjCon())}
+ main.querySelectorAll('[data-ct]').forEach(b=>b.onclick=()=>{CJ.tab=b.dataset.ct;V.caja()})};
+async function cjPre(){
+ const r=await call('prestamosResumen');if(!r)return;const T=r.Totales;
+ const tipos=['Préstamo recibido','Devolución entregada','Interés de préstamo','Préstamo otorgado','Devolución recibida'];
+ $('#cjb').innerHTML=`<div class="note">Los préstamos (por ejemplo de los propietarios) son <b>financiamiento</b>: no se cuentan como ventas ni ingresos, y su devolución de capital no es un gasto. Los <b>intereses</b> se registran aparte como gasto financiero.</div>
+ <div class="grid">${kpi('Préstamos por pagar (saldo pendiente)',T.SaldoPorPagar,1)}${kpi('Recibido en total',T.Recibido)}${kpi('Devuelto (capital)',T.Devuelto)}${kpi('Intereses pagados',T.Intereses)}${T.Otorgado?kpi('Préstamos por cobrar',T.SaldoPorCobrar):''}</div>
+ <form id="pf" class="card grid"><label>Tipo<select name="Tipo">${optH(sel(tipos.map(t=>[t,t])),'Préstamo recibido')}</select></label><label>Fecha<input type="date" name="Fecha" value="${today()}"></label>
+ <label>Prestamista / contraparte<input name="Contraparte" list="dlcp" autocomplete="off"><datalist id="dlcp">${r.Filas.map(f=>`<option value="${esc(f.Contraparte)}">`).join('')}</datalist></label>
+ <label>Importe (S/)<input type="number" step="0.01" name="Importe"></label><label>Cuenta<select name="Cuenta">${optH(sel(cl('CUENTA')),'')}</select></label><label>Referencia / N.º de operación<input name="Referencia"></label><label>Concepto (opcional)<input name="Concepto"></label>
+ <div style="grid-column:1/-1"><button class="gold" id="pfb">Registrar</button></div></form>
+ ${table([['Contraparte','Contraparte'],['Recibido','Recibido','$'],['Devuelto','Devuelto','$'],['Intereses','Intereses','$'],['SaldoPorPagar','Saldo por pagar','$'],['Otorgado','Otorgado','$'],['Cobrado','Cobrado','$'],['SaldoPorCobrar','Por cobrar','$']],r.Filas.concat(r.Filas.length?[Object.assign({Contraparte:'TOTAL'},T)]:[]),x=>x.Contraparte==='TOTAL'?'':`<button data-d="${esc(x.Contraparte)}">Ver movimientos</button>`)}<div id="pdt"></div>`;
+ $('#pf').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData($('#pf')));if(!d.Concepto)d.Concepto=d.Tipo+': '+d.Contraparte;$('#pfb').disabled=true;const x=await call('saveCaja',d);$('#pfb').disabled=false;if(x){toast('Movimiento registrado');cjPre()}};
+ $('#cjb').querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const d=await call('prestamosDetalle',{Contraparte:b.dataset.d});if(!d)return;
+  $('#pdt').innerHTML=`<h3>${esc(b.dataset.d)}</h3>`+table([['FechaT','Fecha'],['Tipo','Tipo'],['Importe','Importe','$'],['Cuenta','Cuenta'],['Referencia','Referencia'],['SaldoPorPagarTras','Saldo por pagar tras el movimiento','$']],d.map(x=>Object.assign({},x,{FechaT:fd(x.Fecha)})))})}
+async function cjCon(){
+ const ctas=cl('CUENTA');
+ $('#cjb').innerHTML=`<div class="note">Compare Caja y bancos con el extracto del banco: elija la cuenta y la fecha de corte, escriba el saldo que indica el banco y marque los movimientos que aparecen en el extracto. Si no hay diferencia, queda <b>Conciliada</b>.</div>
+ <div class="card grid np"><label>Cuenta<select id="ccu">${optH(sel(ctas),'')}</select></label><label>Fecha de corte<input type="date" id="ccf" value="${today()}"></label><label>Saldo según el banco (S/)<input type="number" step="0.01" id="ccs"></label><div><button class="gold" id="ccl">Cargar movimientos</button></div></div><div id="cco"></div><h3>Historial de conciliaciones</h3><div id="cch"></div>`;
+ const hist=async()=>{const h=await call('listConciliaciones',{});if(!h)return;$('#cch').innerHTML=table([['Cuenta','Cuenta'],['FechaCorteT','Corte'],['SaldoBanco','Saldo banco','$'],['SaldoConciliado','Saldo conciliado','$'],['Diferencia','Diferencia','$'],['Estado','Estado']],h.map(x=>Object.assign({},x,{FechaCorteT:fd(x.FechaCorte)})),x=>`<button class="red" data-an="${x.ID}">Anular</button>`);
+  $('#cch').querySelectorAll('[data-an]').forEach(b=>b.onclick=async()=>{const mo=prompt('Motivo de la anulación:');if(!mo)return;if(await call('anularConciliacion',{ID:b.dataset.an,Motivo:mo})){toast('Conciliación anulada');cjCon()}})};
+ hist();
+ $('#ccl').onclick=async()=>{const p=await call('conciliacionPreparar',{Cuenta:$('#ccu').value,FechaCorte:$('#ccf').value});if(!p)return;
+  $('#cco').innerHTML=`<div class="card"><div>Saldo según el sistema al corte: <b>${money(p.SaldoSistema)}</b> · Ya conciliado antes: <b>${money(p.SaldoConciliadoPrevio)}</b></div>
+  <div class="tw"><table><tr><th></th><th>Fecha</th><th>Tipo</th><th>Concepto</th><th>Referencia</th><th>Efecto en la cuenta</th></tr>${p.Pendientes.map((x,i)=>`<tr><td><input type="checkbox" class="ck" data-i="${i}" style="width:auto"></td><td>${fd(x.Fecha)}</td><td>${esc(x.Tipo)}</td><td>${esc(x.Concepto)}</td><td>${esc(x.Referencia)}</td><td>${money(x.Importe)}</td></tr>`).join('')}</table></div>
+  <label style="display:inline"><input type="checkbox" id="cka" style="width:auto"> Marcar todos</label><div class="note" id="ccr"></div><label>Observación<input id="cco2"></label><button class="gold" id="ccg">Guardar conciliación</button></div>`;
+  const calc=()=>{const s=[...$('#cco').querySelectorAll('.ck:checked')].reduce((t,c)=>t+p.Pendientes[c.dataset.i].Importe,0),conc=Math.round((p.SaldoConciliadoPrevio+s)*100)/100,b=+$('#ccs').value||0,d=Math.round((b-conc)*100)/100;
+   $('#ccr').innerHTML=`Saldo conciliado (marcados): <b>${money(conc)}</b> · Saldo del banco: <b>${money(b)}</b> · Diferencia: <b style="color:${Math.abs(d)<0.005?'var(--g)':'var(--r)'}">${money(d)}</b> ${Math.abs(d)<0.005?'(cuadra)':'(no cuadra: revise los movimientos marcados)'}`};
+  $('#cco').addEventListener('change',calc);$('#ccs').oninput=calc;$('#cka').onchange=e=>{$('#cco').querySelectorAll('.ck').forEach(c=>{c.checked=e.target.checked});calc()};calc();
+  $('#ccg').onclick=async e=>{e.target.disabled=true;const x=await call('conciliacionGuardar',{Cuenta:p.Cuenta,FechaCorte:p.FechaCorte,SaldoBanco:$('#ccs').value,MovIDs:[...$('#cco').querySelectorAll('.ck:checked')].map(c=>p.Pendientes[c.dataset.i].ID),Observacion:$('#cco2').value});e.target.disabled=false;
+   if(x){toast(x.Estado==='Conciliada'?'Cuenta conciliada':'Guardada con diferencia de '+money(x.Diferencia));cjCon()}}}}
+/* --- Panel: resumen financiero --- */
+{const _pn=V.panel;V.panel=async()=>{await _pn();const r=((await call('panel'))||{}).r;if(!r)return;
+ main.insertAdjacentHTML('beforeend',`<h3>Resumen financiero</h3><div class="grid">${kpi('Saldo bancario',r.SaldoBancario)}${kpi('Saldo en caja',r.SaldoCaja)}${kpi('Préstamos por pagar',r.PrestamosPorPagar,1)}${kpi('Pagos pendientes al personal',r.PagosPendientes,1)}${kpi('Adelantos sin descontar',r.AdelantosSinDescontar)}</div>${r.TarifasPorRevisar?`<div class="note">${r.TarifasPorRevisar} día(s) trabajados con tarifa por confirmar (Pagos → Tarifas por revisar).</div>`:''}`)}}
+
+/* ---------- Navegación ---------- */
+const MENU=[['panel','Panel principal'],['personal','Personal'],['asistencia','Asistencia diaria'],['whatsapp','Asistencia por WhatsApp'],['historial','Historial del trabajador'],['perfecta','Asistencia perfecta'],['pagos','Pagos al personal'],['gastos','Compras y gastos'],['caja','Caja y bancos'],['rutas','Registro de rutas'],['reportes','Reportes'],['config','Configuración']];
+$('#nav').innerHTML=MENU.map(m=>`<a data-v="${m[0]}">${m[1]}</a>`).join('');
+/* Lo que necesita cada módulo al abrirse: se pide todo junto, en un solo viaje. */
+const PRE={panel:()=>[['panel']],personal:()=>[['listPersonalFicha'],['proximosCumpleanos',{Dias:'30'}]],
+ asistencia:()=>[['listAsistencia',{desde:today(),hasta:today()}]],whatsapp:()=>[['asistenciaEstado'],['asistenciaDia',{Fecha:today()}]],
+ pagos:()=>{const r=PG.d?[PG.d,PG.h]:rangoRapido('mes',today());return PG.tab==='res'||!PG.d?[['pagosResumen',{Desde:r[0],Hasta:r[1]}]]:[]},
+ gastos:()=>[['listGastos']],caja:()=>CJ.tab==='mov'?[['listCajaV'],['saldos']]:[],rutas:()=>[['listRutas']]};
+const pre=v=>(PRE[v]?PRE[v]():[]).forEach(x=>call(x[0],x[1]||{}));
+let CUR='panel';
+async function go(v){if(SIN_SERVIDOR){$('#nav').classList.remove('open');main.innerHTML=AVISO_SIN_SERVIDOR;return}CUR=v;document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));$('#nav').classList.remove('open');main.onclick=null;main.innerHTML='Cargando…';
+ if(STALE)await base(); // solo después de guardar algo (o si la página abrió sin datos iniciales)
+ pre(v);await V[v]()}
+$('#nav').onclick=e=>{const a=e.target.closest('a');if(a)go(a.dataset.v)};
+$('#mb').onclick=()=>$('#nav').classList.toggle('open');
+$('#rf').onclick=async()=>{olvidar();STALE=true;await go(CUR);toast('Datos actualizados')};
+if(BOOT){CFG=BOOT.config;PER=BOOT.personal;const t=Date.now();[['config',BOOT.config],['listPersonal',BOOT.personal],['panel',BOOT.panel]].forEach(x=>CACHE.set(x[0]+'|{}',{t,d:x[1]}))}
+// Al abrir: el panel se dibuja con los datos que ya vinieron con la página; luego, sin estorbar, se precargan los demás módulos en un solo viaje.
+const AVISO_SIN_SERVIDOR='<div class="card"><h2>Vista previa sin conexión</h2><p>Esta pantalla se abrió fuera de la aplicación web, por eso no puede leer tu hoja de Google.</p><p>Ábrela con el enlace de la aplicación web (Apps Script → <b>Implementar → Gestionar implementaciones</b> → URL que termina en <b>/exec</b>).</p></div>';
+if(SIN_SERVIDOR){main.innerHTML=AVISO_SIN_SERVIDOR}
+else go('panel').then(()=>setTimeout(()=>['personal','asistencia','whatsapp','pagos','gastos','caja','rutas'].forEach(pre),1200));
+</script></body></html>
