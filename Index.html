@@ -36,12 +36,16 @@ th{color:var(--g);text-align:left;font-size:12px;text-transform:uppercase}th,td{
 </style></head><body>
 <header><i></i><b>2E LOGISTIC</b><button id="rf" title="Actualizar datos">↻</button><button id="mb">☰</button></header>
 <nav id="nav"></nav><main id="main">Cargando…</main><div id="toast"></div>
-<script type="application/json" id="boot"><?!= boot ?></script>
 <script>
-// Datos iniciales que el servidor manda junto con la página. Si la página se abre fuera de la aplicación web
-// (vista previa, archivo suelto), no llegan: el sistema sigue funcionando y los pide al servidor.
-const BOOT=(()=>{try{return JSON.parse(document.getElementById('boot').textContent)}catch(e){return null}})();
-const SIN_SERVIDOR=typeof google==='undefined'||!google.script||!google.script.run;
+/* =================== CONFIGURACIÓN (versión GitHub) ===================
+ * Pegue aquí la URL de la aplicación web de Apps Script (la que termina en /exec):
+ * Apps Script → Implementar → Gestionar implementaciones → «URL de la aplicación web». */
+const URL_APP='PEGUE_AQUI_LA_URL_EXEC';
+/* ======================================================================== */
+const BOOT=null;
+const SIN_SERVIDOR=!/^https:\/\/script\.google\.com\/.+\/exec$/.test(URL_APP.trim());
+const LS={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
+let CLAVE=LS.get('2e_clave');
 const $=s=>document.querySelector(s),main=$('#main');
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'S/ '+Number(n||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -56,7 +60,14 @@ const ESC=/^(save|anular|registrar|confirmar|waGuardar|waAnular|cerrarDia|reabri
 const NOCACHE=new Set(['waParse','waValidar','cierrePrevio','perfectaPDF','pagosDetallePDF','estadoSistema','conciliacionPreparar']);
 const CACHE=new Map(),INF=new Map(),TTL=180000;let Q=[],GEN=0,STALE=!BOOT;
 const cpy=x=>x==null?x:JSON.parse(JSON.stringify(x));
-const gsr=(a,p)=>new Promise(r=>SIN_SERVIDOR?r({ok:false,error:'Sin conexión con la hoja'}):google.script.run.withSuccessHandler(x=>r(x||{ok:false,error:'Sin respuesta'})).withFailureHandler(e=>r({ok:false,error:e.message})).api(a,p));
+// Cada consulta viaja a Apps Script por internet (POST de texto: no requiere permisos especiales del navegador).
+const gsr=(a,p)=>SIN_SERVIDOR?Promise.resolve({ok:false,error:'Falta configurar la URL del sistema'}):
+ fetch(URL_APP.trim(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({a:a,p:p,k:CLAVE})})
+ .then(r=>r.json()).then(x=>{x=x||{ok:false,error:'Sin respuesta'};if(x.clave){CLAVE='';LS.set('2e_clave','');pedirClave(x.error)}return x})
+ .catch(e=>({ok:false,error:'No se pudo conectar con la hoja. Revise su internet. ('+e.message+')'}));
+function pedirClave(msg){$('#nav').classList.remove('open');main.onclick=null;
+ main.innerHTML=`<div class="card" style="max-width:420px;margin:30px auto"><h2>Ingreso al sistema</h2>${msg?`<div class="note">${esc(msg)}</div>`:''}<form id="lg"><label>Clave de acceso<input id="lgk" type="password" autocomplete="current-password" required></label><button class="gold">Entrar</button></form><small>La clave se guarda en este equipo; use «Cerrar sesión» en el menú para quitarla.</small></div>`;
+ $('#lg').onsubmit=e=>{e.preventDefault();CLAVE=$('#lgk').value.trim();LS.set('2e_clave',CLAVE);olvidar();STALE=true;go(CUR==='salir'?'panel':CUR)};$('#lgk').focus()}
 function olvidar(){CACHE.clear();INF.clear();GEN++}
 function call(a,p){p=p||{};
  if(ESC.test(a))return gsr(a,p).then(x=>{if(x.ok){olvidar();STALE=true;return x.data}toast(x.error,1);return null});
@@ -461,7 +472,7 @@ async function cjCon(){
  main.insertAdjacentHTML('beforeend',`<h3>Resumen financiero</h3><div class="grid">${kpi('Saldo bancario',r.SaldoBancario)}${kpi('Saldo en caja',r.SaldoCaja)}${kpi('Préstamos por pagar',r.PrestamosPorPagar,1)}${kpi('Pagos pendientes al personal',r.PagosPendientes,1)}${kpi('Adelantos sin descontar',r.AdelantosSinDescontar)}</div>${r.TarifasPorRevisar?`<div class="note">${r.TarifasPorRevisar} día(s) trabajados con tarifa por confirmar (Pagos → Tarifas por revisar).</div>`:''}`)}}
 
 /* ---------- Navegación ---------- */
-const MENU=[['panel','Panel principal'],['personal','Personal'],['asistencia','Asistencia diaria'],['whatsapp','Asistencia por WhatsApp'],['historial','Historial del trabajador'],['perfecta','Asistencia perfecta'],['pagos','Pagos al personal'],['gastos','Compras y gastos'],['caja','Caja y bancos'],['rutas','Registro de rutas'],['reportes','Reportes'],['config','Configuración']];
+const MENU=[['panel','Panel principal'],['personal','Personal'],['asistencia','Asistencia diaria'],['whatsapp','Asistencia por WhatsApp'],['historial','Historial del trabajador'],['perfecta','Asistencia perfecta'],['pagos','Pagos al personal'],['gastos','Compras y gastos'],['caja','Caja y bancos'],['rutas','Registro de rutas'],['reportes','Reportes'],['config','Configuración'],['salir','Cerrar sesión']];
 $('#nav').innerHTML=MENU.map(m=>`<a data-v="${m[0]}">${m[1]}</a>`).join('');
 /* Lo que necesita cada módulo al abrirse: se pide todo junto, en un solo viaje. */
 const PRE={panel:()=>[['panel']],personal:()=>[['listPersonalFicha'],['proximosCumpleanos',{Dias:'30'}]],
@@ -470,7 +481,7 @@ const PRE={panel:()=>[['panel']],personal:()=>[['listPersonalFicha'],['proximosC
  gastos:()=>[['listGastos']],caja:()=>CJ.tab==='mov'?[['listCajaV'],['saldos']]:[],rutas:()=>[['listRutas']]};
 const pre=v=>(PRE[v]?PRE[v]():[]).forEach(x=>call(x[0],x[1]||{}));
 let CUR='panel';
-async function go(v){if(SIN_SERVIDOR){$('#nav').classList.remove('open');main.innerHTML=AVISO_SIN_SERVIDOR;return}CUR=v;document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));$('#nav').classList.remove('open');main.onclick=null;main.innerHTML='Cargando…';
+async function go(v){if(v==='salir'){CLAVE='';LS.set('2e_clave','');olvidar();CUR='panel';return pedirClave('Sesión cerrada en este equipo.')}if(!SIN_SERVIDOR&&!CLAVE)return pedirClave();if(SIN_SERVIDOR){$('#nav').classList.remove('open');main.innerHTML=AVISO_SIN_SERVIDOR;return}CUR=v;document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));$('#nav').classList.remove('open');main.onclick=null;main.innerHTML='Cargando…';
  if(STALE)await base(); // solo después de guardar algo (o si la página abrió sin datos iniciales)
  pre(v);await V[v]()}
 $('#nav').onclick=e=>{const a=e.target.closest('a');if(a)go(a.dataset.v)};
@@ -478,7 +489,8 @@ $('#mb').onclick=()=>$('#nav').classList.toggle('open');
 $('#rf').onclick=async()=>{olvidar();STALE=true;await go(CUR);toast('Datos actualizados')};
 if(BOOT){CFG=BOOT.config;PER=BOOT.personal;const t=Date.now();[['config',BOOT.config],['listPersonal',BOOT.personal],['panel',BOOT.panel]].forEach(x=>CACHE.set(x[0]+'|{}',{t,d:x[1]}))}
 // Al abrir: el panel se dibuja con los datos que ya vinieron con la página; luego, sin estorbar, se precargan los demás módulos en un solo viaje.
-const AVISO_SIN_SERVIDOR='<div class="card"><h2>Vista previa sin conexión</h2><p>Esta pantalla se abrió fuera de la aplicación web, por eso no puede leer tu hoja de Google.</p><p>Ábrela con el enlace de la aplicación web (Apps Script → <b>Implementar → Gestionar implementaciones</b> → URL que termina en <b>/exec</b>).</p></div>';
+const AVISO_SIN_SERVIDOR='<div class="card"><h2>Falta configurar el enlace</h2><p>Edite <b>index.html</b> en GitHub y pegue en <b>URL_APP</b> la URL de su aplicación web de Apps Script (la que termina en <b>/exec</b>).</p></div>';
 if(SIN_SERVIDOR){main.innerHTML=AVISO_SIN_SERVIDOR}
+else if(!CLAVE)pedirClave()
 else go('panel').then(()=>setTimeout(()=>['personal','asistencia','whatsapp','pagos','gastos','caja','rutas'].forEach(pre),1200));
 </script></body></html>
